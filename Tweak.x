@@ -31,33 +31,6 @@ static BOOL gScreenBlanked = NO;
 static BOOL gDeviceLocked = NO;
 static NSString *gLastText = nil;
 
-static void applyAdaptiveColor(UITraitCollection *traits) {
-    if (!gLabel) return;
-    UIUserInterfaceStyle style = traits ? traits.userInterfaceStyle : UIScreen.mainScreen.traitCollection.userInterfaceStyle;
-    if (style == UIUserInterfaceStyleDark) {
-        gLabel.textColor = [UIColor whiteColor];
-        gLabel.layer.shadowColor = [UIColor colorWithWhite:0.0 alpha:0.75].CGColor;
-    } else {
-        gLabel.textColor = [UIColor colorWithWhite:0.08 alpha:0.92];
-        gLabel.layer.shadowColor = [UIColor colorWithWhite:1.0 alpha:0.7].CGColor;
-    }
-    gLabel.layer.shadowOffset = CGSizeMake(0, 0.5);
-    gLabel.layer.shadowOpacity = 0.8;
-    gLabel.layer.shadowRadius = 1.0;
-}
-
-@interface StatusBatteryTempVC : UIViewController
-@end
-
-@implementation StatusBatteryTempVC
-- (void)traitCollectionDidChange:(UITraitCollection *)previousTraitCollection {
-    [super traitCollectionDidChange:previousTraitCollection];
-    if (self.traitCollection.userInterfaceStyle != previousTraitCollection.userInterfaceStyle) {
-        applyAdaptiveColor(self.traitCollection);
-    }
-}
-@end
-
 static void readBatteryMetrics(double *outTempC, int *outCurrentMA) {
     *outTempC = 0.0;
     *outCurrentMA = 0;
@@ -185,19 +158,22 @@ static void trySetupOverlay(void) {
     gWindow.userInteractionEnabled = NO;
     gWindow.hidden = NO;
 
-    StatusBatteryTempVC *vc = [[StatusBatteryTempVC alloc] init];
+    UIViewController *vc = [[UIViewController alloc] init];
     vc.view.backgroundColor = [UIColor clearColor];
     vc.view.userInteractionEnabled = NO;
     gWindow.rootViewController = vc;
 
     gLabel = [[UILabel alloc] initWithFrame:CGRectZero];
     gLabel.font = [UIFont monospacedDigitSystemFontOfSize:9.0 weight:UIFontWeightSemibold];
+    gLabel.textColor = [UIColor whiteColor];
+    gLabel.backgroundColor = [UIColor colorWithWhite:0.0 alpha:0.55];
+    gLabel.layer.cornerRadius = 5.0;
+    gLabel.clipsToBounds = YES;
     gLabel.textAlignment = NSTextAlignmentCenter;
     gLabel.adjustsFontSizeToFitWidth = YES;
     gLabel.minimumScaleFactor = 0.7;
     gLastText = @"--mA --°C";
     gLabel.text = gLastText;
-    applyAdaptiveColor(vc.traitCollection);
     [vc.view addSubview:gLabel];
 
     updateLayout();
