@@ -27,6 +27,7 @@ static StatusBatteryTempWindow *gWindow = nil;
 static UILabel *gLabel = nil;
 static dispatch_source_t gTimer = nil;
 static BOOL gScreenBlanked = NO;
+static NSDictionary *gTextAttrs = nil;
 
 static void readBatteryMetrics(double *outTempC, int *outCurrentMA) {
     *outTempC = 0.0;
@@ -97,6 +98,11 @@ static void updateLayout(void) {
     gLabel.frame = CGRectMake(centerX - pillWidth / 2.0, topY, pillWidth, pillHeight);
 }
 
+static void setStyledText(NSString *text) {
+    if (!gLabel || !text) return;
+    gLabel.attributedText = [[NSAttributedString alloc] initWithString:text attributes:gTextAttrs];
+}
+
 static void refreshData(void) {
     if (gScreenBlanked) return;
 
@@ -113,8 +119,7 @@ static void refreshData(void) {
 
     dispatch_async(dispatch_get_main_queue(), ^{
         if (!gLabel) return;
-        gLabel.text = text;
-        updateLayout();
+        setStyledText(text);
     });
 }
 
@@ -143,17 +148,19 @@ static void trySetupOverlay(void) {
     vc.view.userInteractionEnabled = NO;
     gWindow.rootViewController = vc;
 
+    UIFont *font = [UIFont monospacedDigitSystemFontOfSize:9.0 weight:UIFontWeightBold];
+    gTextAttrs = @{
+        NSFontAttributeName: font,
+        NSForegroundColorAttributeName: [UIColor whiteColor],
+        NSStrokeColorAttributeName: [UIColor blackColor],
+        NSStrokeWidthAttributeName: @(-3.5),
+    };
+
     gLabel = [[UILabel alloc] initWithFrame:CGRectZero];
-    gLabel.font = [UIFont monospacedDigitSystemFontOfSize:9.0 weight:UIFontWeightSemibold];
-    gLabel.textColor = [UIColor whiteColor];
     gLabel.textAlignment = NSTextAlignmentCenter;
-    gLabel.text = @"--mA --°C";
     gLabel.adjustsFontSizeToFitWidth = YES;
     gLabel.minimumScaleFactor = 0.7;
-    gLabel.layer.shadowColor = [UIColor blackColor].CGColor;
-    gLabel.layer.shadowOffset = CGSizeMake(0, 0.5);
-    gLabel.layer.shadowOpacity = 0.85;
-    gLabel.layer.shadowRadius = 1.5;
+    setStyledText(@"--mA --°C");
     [vc.view addSubview:gLabel];
 
     updateLayout();
@@ -184,7 +191,7 @@ static void trySetupOverlay(void) {
 
     dispatch_queue_t q = dispatch_get_global_queue(QOS_CLASS_UTILITY, 0);
     gTimer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, q);
-    dispatch_source_set_timer(gTimer, dispatch_time(DISPATCH_TIME_NOW, 0), 2 * NSEC_PER_SEC, (uint64_t)(0.5 * NSEC_PER_SEC));
+    dispatch_source_set_timer(gTimer, dispatch_time(DISPATCH_TIME_NOW, 0), 3 * NSEC_PER_SEC, (uint64_t)(0.5 * NSEC_PER_SEC));
     dispatch_source_set_event_handler(gTimer, ^{
         refreshData();
     });
