@@ -90,9 +90,9 @@ static void updateLayout(void) {
 
     CGFloat pillWidth = 116.0;
     CGFloat pillHeight = 14.0;
-    CGFloat rightMargin = isLandscape ? 22.0 : 12.0;
+    CGFloat rightMargin = isLandscape ? 34.0 : 24.0;
     CGFloat centerX = w - rightMargin - (pillWidth / 2.0);
-    CGFloat topY = isLandscape ? 2.0 : 8.0;
+    CGFloat topY = isLandscape ? 1.0 : 4.0;
 
     gLabel.frame = CGRectMake(centerX - pillWidth / 2.0, topY, pillWidth, pillHeight);
 }
