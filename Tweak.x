@@ -91,11 +91,11 @@ static void updateLayout(void) {
 
     gWindow.frame = bounds;
 
-    CGFloat pillWidth = 104.0;
+    CGFloat pillWidth = 96.0;
     CGFloat pillHeight = 13.0;
-    CGFloat rightMargin = isLandscape ? 34.0 : 24.0;
+    CGFloat rightMargin = isLandscape ? 38.0 : 32.0;
     CGFloat centerX = w - rightMargin - (pillWidth / 2.0);
-    CGFloat topY = isLandscape ? 1.0 : 4.0;
+    CGFloat topY = isLandscape ? 2.0 : 6.0;
 
     gLabel.frame = CGRectMake(centerX - pillWidth / 2.0, topY, pillWidth, pillHeight);
 }
@@ -166,9 +166,15 @@ static void trySetupOverlay(void) {
     gLabel = [[UILabel alloc] initWithFrame:CGRectZero];
     gLabel.font = [UIFont monospacedDigitSystemFontOfSize:9.0 weight:UIFontWeightSemibold];
     gLabel.textColor = [UIColor whiteColor];
-    gLabel.backgroundColor = [UIColor colorWithWhite:0.0 alpha:0.55];
+    gLabel.backgroundColor = [UIColor colorWithWhite:0.0 alpha:0.25];
     gLabel.layer.cornerRadius = 5.0;
+    gLabel.layer.borderColor = [UIColor colorWithWhite:1.0 alpha:0.35].CGColor;
+    gLabel.layer.borderWidth = 0.6;
     gLabel.clipsToBounds = YES;
+    gLabel.layer.shadowColor = [UIColor blackColor].CGColor;
+    gLabel.layer.shadowOffset = CGSizeMake(0, 0.5);
+    gLabel.layer.shadowOpacity = 0.7;
+    gLabel.layer.shadowRadius = 0.8;
     gLabel.textAlignment = NSTextAlignmentCenter;
     gLabel.adjustsFontSizeToFitWidth = YES;
     gLabel.minimumScaleFactor = 0.7;
