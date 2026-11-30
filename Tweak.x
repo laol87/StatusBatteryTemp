@@ -91,7 +91,7 @@ static void updateLayout(void) {
 
     gWindow.frame = bounds;
 
-    CGFloat pillWidth = 96.0;
+    CGFloat pillWidth = 86.0;
     CGFloat pillHeight = 13.0;
     CGFloat rightMargin = isLandscape ? 38.0 : 32.0;
     CGFloat centerX = w - rightMargin - (pillWidth / 2.0);
@@ -166,7 +166,7 @@ static void trySetupOverlay(void) {
     gLabel = [[UILabel alloc] initWithFrame:CGRectZero];
     gLabel.font = [UIFont monospacedDigitSystemFontOfSize:9.0 weight:UIFontWeightSemibold];
     gLabel.textColor = [UIColor whiteColor];
-    gLabel.backgroundColor = [UIColor colorWithWhite:0.0 alpha:0.25];
+    gLabel.backgroundColor = [UIColor colorWithWhite:0.0 alpha:0.05];
     gLabel.layer.cornerRadius = 5.0;
     gLabel.layer.borderColor = [UIColor colorWithWhite:1.0 alpha:0.35].CGColor;
     gLabel.layer.borderWidth = 0.6;
