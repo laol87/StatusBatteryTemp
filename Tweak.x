@@ -272,7 +272,7 @@ static void trySetupOverlay(void) {
         id invert = [filterCls filterWithName:@"colorInvert"];
 
         id contrast = [filterCls filterWithName:@"colorContrast"];
-        [contrast setValue:@(2.5) forKey:@"inputAmount"];
+        [contrast setValue:@(15.0) forKey:@"inputAmount"];
 
         gBackdrop.filters = @[blur, saturate, invert, contrast];
         gTextLayer.foregroundColor = [UIColor blackColor].CGColor;
