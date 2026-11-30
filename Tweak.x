@@ -153,7 +153,7 @@ static void trySetupOverlay(void) {
         NSFontAttributeName: font,
         NSForegroundColorAttributeName: [UIColor whiteColor],
         NSStrokeColorAttributeName: [UIColor blackColor],
-        NSStrokeWidthAttributeName: @(-3.5),
+        NSStrokeWidthAttributeName: @(-1.2),
     };
 
     gLabel = [[UILabel alloc] initWithFrame:CGRectZero];
