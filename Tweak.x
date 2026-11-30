@@ -1,6 +1,7 @@
 #import <UIKit/UIKit.h>
 #import <Foundation/Foundation.h>
 #import <CoreGraphics/CoreGraphics.h>
+#import <QuartzCore/QuartzCore.h>
 #import <notify.h>
 
 typedef mach_port_t io_object_t;
@@ -14,9 +15,19 @@ extern io_service_t IOServiceGetMatchingService(mach_port_t mainPort, CFDictiona
 extern kern_return_t IORegistryEntryCreateCFProperties(io_registry_entry_t entry, CFMutableDictionaryRef *properties, CFAllocatorRef allocator, IOOptionBits options);
 extern kern_return_t IOObjectRelease(io_object_t object);
 
+@interface CABackdropLayer : CALayer
+@property (assign) double scale;
+@end
+
+@interface CAFilter : NSObject
++ (instancetype)filterWithName:(NSString *)name;
+@end
+
 @class StatusBatteryTempWindow;
 static StatusBatteryTempWindow *gWindow = nil;
-static UILabel *gLabel = nil;
+static UIView *gContainer = nil;
+static CABackdropLayer *gBackdrop = nil;
+static CATextLayer *gTextLayer = nil;
 static dispatch_source_t gTimer = nil;
 static BOOL gTimerSuspended = NO;
 static BOOL gScreenBlanked = NO;
@@ -33,8 +44,8 @@ static CGPoint gDragStartCenter = {0, 0};
     return NO;
 }
 - (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
-    if (gLabel && !gLabel.hidden && CGRectContainsPoint(CGRectInset(gLabel.frame, -8.0, -8.0), point)) {
-        return gLabel;
+    if (gContainer && !gContainer.hidden && CGRectContainsPoint(CGRectInset(gContainer.frame, -8.0, -8.0), point)) {
+        return gContainer;
     }
     return nil;
 }
@@ -86,7 +97,7 @@ static UIWindowScene *activeWindowScene(void) {
 }
 
 static void updateLayout(void) {
-    if (!gWindow || !gLabel) return;
+    if (!gWindow || !gContainer) return;
 
     UIWindowScene *scene = activeWindowScene();
     if (scene && gWindow.windowScene != scene) {
@@ -112,14 +123,17 @@ static void updateLayout(void) {
         CGFloat cy = [ud doubleForKey:keyY];
         cx = fmax(pillWidth / 2.0, fmin(w - pillWidth / 2.0, cx));
         cy = fmax(pillHeight / 2.0, fmin(h - pillHeight / 2.0, cy));
-        gLabel.bounds = CGRectMake(0, 0, pillWidth, pillHeight);
-        gLabel.center = CGPointMake(cx, cy);
+        gContainer.bounds = CGRectMake(0, 0, pillWidth, pillHeight);
+        gContainer.center = CGPointMake(cx, cy);
     } else {
         CGFloat rightMargin = isLandscape ? 38.0 : 32.0;
         CGFloat centerX = w - rightMargin - (pillWidth / 2.0);
         CGFloat topY = isLandscape ? 2.0 : 6.0;
-        gLabel.frame = CGRectMake(centerX - pillWidth / 2.0, topY, pillWidth, pillHeight);
+        gContainer.frame = CGRectMake(centerX - pillWidth / 2.0, topY, pillWidth, pillHeight);
     }
+
+    if (gBackdrop) gBackdrop.frame = gContainer.bounds;
+    if (gTextLayer) gTextLayer.frame = gContainer.bounds;
 }
 
 @interface StatusBatteryTempHandler : NSObject
@@ -128,7 +142,7 @@ static void updateLayout(void) {
 
 @implementation StatusBatteryTempHandler
 + (void)handleLongPress:(UILongPressGestureRecognizer *)gr {
-    if (!gWindow || !gLabel) return;
+    if (!gWindow || !gContainer) return;
     CGPoint pt = [gr locationInView:gWindow];
     CGRect bounds = gWindow.bounds;
     CGFloat w = CGRectGetWidth(bounds);
@@ -137,25 +151,25 @@ static void updateLayout(void) {
 
     if (gr.state == UIGestureRecognizerStateBegan) {
         gDragStartPoint = pt;
-        gDragStartCenter = gLabel.center;
-        gLabel.layer.borderColor = [UIColor systemGreenColor].CGColor;
-        gLabel.layer.borderWidth = 1.0;
+        gDragStartCenter = gContainer.center;
+        gContainer.layer.borderColor = [UIColor systemGreenColor].CGColor;
+        gContainer.layer.borderWidth = 1.0;
+        gContainer.layer.cornerRadius = 4.0;
         UIImpactFeedbackGenerator *fb = [[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight];
         [fb impactOccurred];
     } else if (gr.state == UIGestureRecognizerStateChanged) {
         CGFloat nx = gDragStartCenter.x + (pt.x - gDragStartPoint.x);
         CGFloat ny = gDragStartCenter.y + (pt.y - gDragStartPoint.y);
-        CGFloat hw = gLabel.bounds.size.width / 2.0;
-        CGFloat hh = gLabel.bounds.size.height / 2.0;
+        CGFloat hw = gContainer.bounds.size.width / 2.0;
+        CGFloat hh = gContainer.bounds.size.height / 2.0;
         nx = fmax(hw, fmin(w - hw, nx));
         ny = fmax(hh, fmin(h - hh, ny));
-        gLabel.center = CGPointMake(nx, ny);
+        gContainer.center = CGPointMake(nx, ny);
     } else if (gr.state == UIGestureRecognizerStateEnded || gr.state == UIGestureRecognizerStateCancelled) {
-        gLabel.layer.borderColor = [UIColor colorWithWhite:1.0 alpha:0.35].CGColor;
-        gLabel.layer.borderWidth = 0.6;
+        gContainer.layer.borderWidth = 0.0;
         NSUserDefaults *ud = [NSUserDefaults standardUserDefaults];
-        [ud setDouble:gLabel.center.x forKey:(isLandscape ? @"SBT_LandX" : @"SBT_PortX")];
-        [ud setDouble:gLabel.center.y forKey:(isLandscape ? @"SBT_LandY" : @"SBT_PortY")];
+        [ud setDouble:gContainer.center.x forKey:(isLandscape ? @"SBT_LandX" : @"SBT_PortX")];
+        [ud setDouble:gContainer.center.y forKey:(isLandscape ? @"SBT_LandY" : @"SBT_PortY")];
     }
 }
 @end
@@ -175,9 +189,12 @@ static void refreshData(void) {
         : curStr;
 
     dispatch_async(dispatch_get_main_queue(), ^{
-        if (!gLabel || (gLastText && [gLastText isEqualToString:text])) return;
+        if (!gTextLayer || (gLastText && [gLastText isEqualToString:text])) return;
         gLastText = text;
-        gLabel.text = text;
+        [CATransaction begin];
+        [CATransaction setDisableActions:YES];
+        gTextLayer.string = text;
+        [CATransaction commit];
     });
 }
 
@@ -223,33 +240,57 @@ static void trySetupOverlay(void) {
     vc.view.userInteractionEnabled = YES;
     gWindow.rootViewController = vc;
 
-    gLabel = [[UILabel alloc] initWithFrame:CGRectZero];
-    gLabel.font = [UIFont monospacedDigitSystemFontOfSize:9.0 weight:UIFontWeightSemibold];
-    gLabel.textColor = [UIColor whiteColor];
-    gLabel.backgroundColor = [UIColor colorWithWhite:0.0 alpha:0.10];
-    gLabel.layer.cornerRadius = 5.0;
-    gLabel.layer.borderColor = [UIColor colorWithWhite:1.0 alpha:0.35].CGColor;
-    gLabel.layer.borderWidth = 0.6;
-    gLabel.clipsToBounds = YES;
-    gLabel.layer.shadowColor = [UIColor blackColor].CGColor;
-    gLabel.layer.shadowOffset = CGSizeMake(0, 0.5);
-    gLabel.layer.shadowOpacity = 0.7;
-    gLabel.layer.shadowRadius = 0.8;
-    gLabel.textAlignment = NSTextAlignmentCenter;
-    gLabel.adjustsFontSizeToFitWidth = YES;
-    gLabel.minimumScaleFactor = 0.7;
-    gLabel.userInteractionEnabled = YES;
+    gContainer = [[UIView alloc] initWithFrame:CGRectZero];
+    gContainer.backgroundColor = [UIColor clearColor];
+    gContainer.userInteractionEnabled = YES;
+
+    // TrollSpeed-style hardware GPU backdrop color inversion
+    Class backdropCls = NSClassFromString(@"CABackdropLayer");
+    Class filterCls = NSClassFromString(@"CAFilter");
+
+    gTextLayer = [CATextLayer layer];
+    gTextLayer.contentsScale = UIScreen.mainScreen.scale;
+    UIFont *font = [UIFont monospacedDigitSystemFontOfSize:9.0 weight:UIFontWeightSemibold];
+    gTextLayer.font = (__bridge CFTypeRef)font;
+    gTextLayer.fontSize = 9.0;
+    gTextLayer.alignmentMode = kCAAlignmentCenter;
+    gTextLayer.truncationMode = kCATruncationEnd;
     gLastText = @"--mA --°C";
-    gLabel.text = gLastText;
+    gTextLayer.string = gLastText;
+
+    if (backdropCls && filterCls) {
+        gBackdrop = [backdropCls layer];
+        gBackdrop.scale = 1.0;
+
+        CAFilter *blur = [filterCls filterWithName:@"gaussianBlur"];
+        [blur setValue:@(4.0) forKey:@"inputRadius"];
+        [blur setValue:@YES forKey:@"inputNormalizeEdges"];
+
+        CAFilter *saturate = [filterCls filterWithName:@"colorSaturate"];
+        [saturate setValue:@(0.0) forKey:@"inputAmount"];
+
+        CAFilter *invert = [filterCls filterWithName:@"colorInvert"];
+
+        CAFilter *contrast = [filterCls filterWithName:@"colorContrast"];
+        [contrast setValue:@(2.5) forKey:@"inputAmount"];
+
+        gBackdrop.filters = @[blur, saturate, invert, contrast];
+        gTextLayer.foregroundColor = [UIColor blackColor].CGColor;
+        gBackdrop.mask = gTextLayer;
+        [gContainer.layer addSublayer:gBackdrop];
+    } else {
+        gTextLayer.foregroundColor = [UIColor whiteColor].CGColor;
+        [gContainer.layer addSublayer:gTextLayer];
+    }
 
     UILongPressGestureRecognizer *lp = [[UILongPressGestureRecognizer alloc]
         initWithTarget:[StatusBatteryTempHandler class]
                 action:@selector(handleLongPress:)];
     lp.minimumPressDuration = 0.4;
     lp.allowableMovement = 15.0;
-    [gLabel addGestureRecognizer:lp];
+    [gContainer addGestureRecognizer:lp];
 
-    [vc.view addSubview:gLabel];
+    [vc.view addSubview:gContainer];
 
     updateLayout();
     refreshData();
