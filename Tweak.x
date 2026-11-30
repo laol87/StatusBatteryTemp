@@ -262,16 +262,16 @@ static void trySetupOverlay(void) {
         gBackdrop = [backdropCls layer];
         gBackdrop.scale = 1.0;
 
-        CAFilter *blur = [filterCls filterWithName:@"gaussianBlur"];
+        id blur = [filterCls filterWithName:@"gaussianBlur"];
         [blur setValue:@(4.0) forKey:@"inputRadius"];
         [blur setValue:@YES forKey:@"inputNormalizeEdges"];
 
-        CAFilter *saturate = [filterCls filterWithName:@"colorSaturate"];
+        id saturate = [filterCls filterWithName:@"colorSaturate"];
         [saturate setValue:@(0.0) forKey:@"inputAmount"];
 
-        CAFilter *invert = [filterCls filterWithName:@"colorInvert"];
+        id invert = [filterCls filterWithName:@"colorInvert"];
 
-        CAFilter *contrast = [filterCls filterWithName:@"colorContrast"];
+        id contrast = [filterCls filterWithName:@"colorContrast"];
         [contrast setValue:@(2.5) forKey:@"inputAmount"];
 
         gBackdrop.filters = @[blur, saturate, invert, contrast];
