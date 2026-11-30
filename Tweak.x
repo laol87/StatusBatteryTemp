@@ -14,15 +14,7 @@ extern io_service_t IOServiceGetMatchingService(mach_port_t mainPort, CFDictiona
 extern kern_return_t IORegistryEntryCreateCFProperties(io_registry_entry_t entry, CFMutableDictionaryRef *properties, CFAllocatorRef allocator, IOOptionBits options);
 extern kern_return_t IOObjectRelease(io_object_t object);
 
-@interface StatusBatteryTempWindow : UIWindow
-@end
-
-@implementation StatusBatteryTempWindow
-- (BOOL)_canAffectStatusBarAppearance {
-    return NO;
-}
-@end
-
+@class StatusBatteryTempWindow;
 static StatusBatteryTempWindow *gWindow = nil;
 static UILabel *gLabel = nil;
 static dispatch_source_t gTimer = nil;
@@ -30,6 +22,23 @@ static BOOL gTimerSuspended = NO;
 static BOOL gScreenBlanked = NO;
 static BOOL gDeviceLocked = NO;
 static NSString *gLastText = nil;
+static CGPoint gDragStartPoint = {0, 0};
+static CGPoint gDragStartCenter = {0, 0};
+
+@interface StatusBatteryTempWindow : UIWindow
+@end
+
+@implementation StatusBatteryTempWindow
+- (BOOL)_canAffectStatusBarAppearance {
+    return NO;
+}
+- (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
+    if (gLabel && !gLabel.hidden && CGRectContainsPoint(CGRectInset(gLabel.frame, -8.0, -8.0), point)) {
+        return gLabel;
+    }
+    return nil;
+}
+@end
 
 static void readBatteryMetrics(double *outTempC, int *outCurrentMA) {
     *outTempC = 0.0;
@@ -93,12 +102,63 @@ static void updateLayout(void) {
 
     CGFloat pillWidth = 86.0;
     CGFloat pillHeight = 13.0;
-    CGFloat rightMargin = isLandscape ? 38.0 : 32.0;
-    CGFloat centerX = w - rightMargin - (pillWidth / 2.0);
-    CGFloat topY = isLandscape ? 2.0 : 6.0;
 
-    gLabel.frame = CGRectMake(centerX - pillWidth / 2.0, topY, pillWidth, pillHeight);
+    NSUserDefaults *ud = [NSUserDefaults standardUserDefaults];
+    NSString *keyX = isLandscape ? @"SBT_LandX" : @"SBT_PortX";
+    NSString *keyY = isLandscape ? @"SBT_LandY" : @"SBT_PortY";
+
+    if ([ud objectForKey:keyX] && [ud objectForKey:keyY]) {
+        CGFloat cx = [ud doubleForKey:keyX];
+        CGFloat cy = [ud doubleForKey:keyY];
+        cx = fmax(pillWidth / 2.0, fmin(w - pillWidth / 2.0, cx));
+        cy = fmax(pillHeight / 2.0, fmin(h - pillHeight / 2.0, cy));
+        gLabel.bounds = CGRectMake(0, 0, pillWidth, pillHeight);
+        gLabel.center = CGPointMake(cx, cy);
+    } else {
+        CGFloat rightMargin = isLandscape ? 38.0 : 32.0;
+        CGFloat centerX = w - rightMargin - (pillWidth / 2.0);
+        CGFloat topY = isLandscape ? 2.0 : 6.0;
+        gLabel.frame = CGRectMake(centerX - pillWidth / 2.0, topY, pillWidth, pillHeight);
+    }
 }
+
+@interface StatusBatteryTempHandler : NSObject
++ (void)handleLongPress:(UILongPressGestureRecognizer *)gr;
+@end
+
+@implementation StatusBatteryTempHandler
++ (void)handleLongPress:(UILongPressGestureRecognizer *)gr {
+    if (!gWindow || !gLabel) return;
+    CGPoint pt = [gr locationInView:gWindow];
+    CGRect bounds = gWindow.bounds;
+    CGFloat w = CGRectGetWidth(bounds);
+    CGFloat h = CGRectGetHeight(bounds);
+    BOOL isLandscape = (w > h);
+
+    if (gr.state == UIGestureRecognizerStateBegan) {
+        gDragStartPoint = pt;
+        gDragStartCenter = gLabel.center;
+        gLabel.layer.borderColor = [UIColor systemGreenColor].CGColor;
+        gLabel.layer.borderWidth = 1.0;
+        UIImpactFeedbackGenerator *fb = [[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight];
+        [fb impactOccurred];
+    } else if (gr.state == UIGestureRecognizerStateChanged) {
+        CGFloat nx = gDragStartCenter.x + (pt.x - gDragStartPoint.x);
+        CGFloat ny = gDragStartCenter.y + (pt.y - gDragStartPoint.y);
+        CGFloat hw = gLabel.bounds.size.width / 2.0;
+        CGFloat hh = gLabel.bounds.size.height / 2.0;
+        nx = fmax(hw, fmin(w - hw, nx));
+        ny = fmax(hh, fmin(h - hh, ny));
+        gLabel.center = CGPointMake(nx, ny);
+    } else if (gr.state == UIGestureRecognizerStateEnded || gr.state == UIGestureRecognizerStateCancelled) {
+        gLabel.layer.borderColor = [UIColor colorWithWhite:1.0 alpha:0.35].CGColor;
+        gLabel.layer.borderWidth = 0.6;
+        NSUserDefaults *ud = [NSUserDefaults standardUserDefaults];
+        [ud setDouble:gLabel.center.x forKey:(isLandscape ? @"SBT_LandX" : @"SBT_PortX")];
+        [ud setDouble:gLabel.center.y forKey:(isLandscape ? @"SBT_LandY" : @"SBT_PortY")];
+    }
+}
+@end
 
 static void refreshData(void) {
     if (gScreenBlanked || gDeviceLocked) return;
@@ -155,18 +215,18 @@ static void trySetupOverlay(void) {
     gWindow = [[StatusBatteryTempWindow alloc] initWithWindowScene:scene];
     gWindow.windowLevel = UIWindowLevelStatusBar + 100.0;
     gWindow.backgroundColor = [UIColor clearColor];
-    gWindow.userInteractionEnabled = NO;
+    gWindow.userInteractionEnabled = YES;
     gWindow.hidden = NO;
 
     UIViewController *vc = [[UIViewController alloc] init];
     vc.view.backgroundColor = [UIColor clearColor];
-    vc.view.userInteractionEnabled = NO;
+    vc.view.userInteractionEnabled = YES;
     gWindow.rootViewController = vc;
 
     gLabel = [[UILabel alloc] initWithFrame:CGRectZero];
     gLabel.font = [UIFont monospacedDigitSystemFontOfSize:9.0 weight:UIFontWeightSemibold];
     gLabel.textColor = [UIColor whiteColor];
-    gLabel.backgroundColor = [UIColor colorWithWhite:0.0 alpha:0.05];
+    gLabel.backgroundColor = [UIColor colorWithWhite:0.0 alpha:0.10];
     gLabel.layer.cornerRadius = 5.0;
     gLabel.layer.borderColor = [UIColor colorWithWhite:1.0 alpha:0.35].CGColor;
     gLabel.layer.borderWidth = 0.6;
@@ -178,8 +238,17 @@ static void trySetupOverlay(void) {
     gLabel.textAlignment = NSTextAlignmentCenter;
     gLabel.adjustsFontSizeToFitWidth = YES;
     gLabel.minimumScaleFactor = 0.7;
+    gLabel.userInteractionEnabled = YES;
     gLastText = @"--mA --°C";
     gLabel.text = gLastText;
+
+    UILongPressGestureRecognizer *lp = [[UILongPressGestureRecognizer alloc]
+        initWithTarget:[StatusBatteryTempHandler class]
+                action:@selector(handleLongPress:)];
+    lp.minimumPressDuration = 0.4;
+    lp.allowableMovement = 15.0;
+    [gLabel addGestureRecognizer:lp];
+
     [vc.view addSubview:gLabel];
 
     updateLayout();

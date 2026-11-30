@@ -1,8 +1,8 @@
 Package: com.custom.statusbatterytemp
 Name: 状态栏电流温度
-Version: 1.0.10
+Version: 1.0.11
 Architecture: iphoneos-arm64
-Description: 全局状态栏实时显示电池电流(mA)与电池温度(°C)，支持横竖屏，锁屏零唤醒，极浅半透明带描边胶囊。
+Description: 全局状态栏实时显示电池电流(mA)与电池温度(°C)，支持横竖屏、长按拖动调位置、锁屏零唤醒。
 Maintainer: Custom
 Author: Custom
 Section: Tweaks
