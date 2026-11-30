@@ -26,8 +26,37 @@ extern kern_return_t IOObjectRelease(io_object_t object);
 static StatusBatteryTempWindow *gWindow = nil;
 static UILabel *gLabel = nil;
 static dispatch_source_t gTimer = nil;
+static BOOL gTimerSuspended = NO;
 static BOOL gScreenBlanked = NO;
-static NSDictionary *gTextAttrs = nil;
+static BOOL gDeviceLocked = NO;
+static NSString *gLastText = nil;
+
+static void applyAdaptiveColor(UITraitCollection *traits) {
+    if (!gLabel) return;
+    UIUserInterfaceStyle style = traits ? traits.userInterfaceStyle : UIScreen.mainScreen.traitCollection.userInterfaceStyle;
+    if (style == UIUserInterfaceStyleDark) {
+        gLabel.textColor = [UIColor whiteColor];
+        gLabel.layer.shadowColor = [UIColor colorWithWhite:0.0 alpha:0.75].CGColor;
+    } else {
+        gLabel.textColor = [UIColor colorWithWhite:0.08 alpha:0.92];
+        gLabel.layer.shadowColor = [UIColor colorWithWhite:1.0 alpha:0.7].CGColor;
+    }
+    gLabel.layer.shadowOffset = CGSizeMake(0, 0.5);
+    gLabel.layer.shadowOpacity = 0.8;
+    gLabel.layer.shadowRadius = 1.0;
+}
+
+@interface StatusBatteryTempVC : UIViewController
+@end
+
+@implementation StatusBatteryTempVC
+- (void)traitCollectionDidChange:(UITraitCollection *)previousTraitCollection {
+    [super traitCollectionDidChange:previousTraitCollection];
+    if (self.traitCollection.userInterfaceStyle != previousTraitCollection.userInterfaceStyle) {
+        applyAdaptiveColor(self.traitCollection);
+    }
+}
+@end
 
 static void readBatteryMetrics(double *outTempC, int *outCurrentMA) {
     *outTempC = 0.0;
@@ -89,8 +118,8 @@ static void updateLayout(void) {
 
     gWindow.frame = bounds;
 
-    CGFloat pillWidth = 116.0;
-    CGFloat pillHeight = 14.0;
+    CGFloat pillWidth = 104.0;
+    CGFloat pillHeight = 13.0;
     CGFloat rightMargin = isLandscape ? 34.0 : 24.0;
     CGFloat centerX = w - rightMargin - (pillWidth / 2.0);
     CGFloat topY = isLandscape ? 1.0 : 4.0;
@@ -98,13 +127,8 @@ static void updateLayout(void) {
     gLabel.frame = CGRectMake(centerX - pillWidth / 2.0, topY, pillWidth, pillHeight);
 }
 
-static void setStyledText(NSString *text) {
-    if (!gLabel || !text) return;
-    gLabel.attributedText = [[NSAttributedString alloc] initWithString:text attributes:gTextAttrs];
-}
-
 static void refreshData(void) {
-    if (gScreenBlanked) return;
+    if (gScreenBlanked || gDeviceLocked) return;
 
     double tempC = 0.0;
     int currentMA = 0;
@@ -118,9 +142,27 @@ static void refreshData(void) {
         : curStr;
 
     dispatch_async(dispatch_get_main_queue(), ^{
-        if (!gLabel) return;
-        setStyledText(text);
+        if (!gLabel || (gLastText && [gLastText isEqualToString:text])) return;
+        gLastText = text;
+        gLabel.text = text;
     });
+}
+
+static void updateActiveState(void) {
+    BOOL shouldPause = (gScreenBlanked || gDeviceLocked);
+    if (gWindow) {
+        gWindow.hidden = shouldPause;
+    }
+    if (gTimer) {
+        if (shouldPause && !gTimerSuspended) {
+            dispatch_suspend(gTimer);
+            gTimerSuspended = YES;
+        } else if (!shouldPause && gTimerSuspended) {
+            dispatch_resume(gTimer);
+            gTimerSuspended = NO;
+            refreshData();
+        }
+    }
 }
 
 static void trySetupOverlay(void) {
@@ -143,24 +185,19 @@ static void trySetupOverlay(void) {
     gWindow.userInteractionEnabled = NO;
     gWindow.hidden = NO;
 
-    UIViewController *vc = [[UIViewController alloc] init];
+    StatusBatteryTempVC *vc = [[StatusBatteryTempVC alloc] init];
     vc.view.backgroundColor = [UIColor clearColor];
     vc.view.userInteractionEnabled = NO;
     gWindow.rootViewController = vc;
 
-    UIFont *font = [UIFont monospacedDigitSystemFontOfSize:9.0 weight:UIFontWeightBold];
-    gTextAttrs = @{
-        NSFontAttributeName: font,
-        NSForegroundColorAttributeName: [UIColor whiteColor],
-        NSStrokeColorAttributeName: [UIColor blackColor],
-        NSStrokeWidthAttributeName: @(-1.2),
-    };
-
     gLabel = [[UILabel alloc] initWithFrame:CGRectZero];
+    gLabel.font = [UIFont monospacedDigitSystemFontOfSize:9.0 weight:UIFontWeightSemibold];
     gLabel.textAlignment = NSTextAlignmentCenter;
     gLabel.adjustsFontSizeToFitWidth = YES;
     gLabel.minimumScaleFactor = 0.7;
-    setStyledText(@"--mA --°C");
+    gLastText = @"--mA --°C";
+    gLabel.text = gLastText;
+    applyAdaptiveColor(vc.traitCollection);
     [vc.view addSubview:gLabel];
 
     updateLayout();
@@ -180,18 +217,25 @@ static void trySetupOverlay(void) {
         updateLayout();
     }];
 
-    int token = 0;
-    notify_register_dispatch("com.apple.springboard.hasBlankedScreen", &token, dispatch_get_main_queue(), ^(int tk) {
+    int blankToken = 0;
+    notify_register_dispatch("com.apple.springboard.hasBlankedScreen", &blankToken, dispatch_get_main_queue(), ^(int tk) {
         uint64_t state = 0;
         notify_get_state(tk, &state);
         gScreenBlanked = (state != 0);
-        if (gWindow) gWindow.hidden = gScreenBlanked;
-        if (!gScreenBlanked) refreshData();
+        updateActiveState();
+    });
+
+    int lockToken = 0;
+    notify_register_dispatch("com.apple.springboard.lockstate", &lockToken, dispatch_get_main_queue(), ^(int tk) {
+        uint64_t state = 0;
+        notify_get_state(tk, &state);
+        gDeviceLocked = (state != 0);
+        updateActiveState();
     });
 
     dispatch_queue_t q = dispatch_get_global_queue(QOS_CLASS_UTILITY, 0);
     gTimer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, q);
-    dispatch_source_set_timer(gTimer, dispatch_time(DISPATCH_TIME_NOW, 0), 3 * NSEC_PER_SEC, (uint64_t)(0.5 * NSEC_PER_SEC));
+    dispatch_source_set_timer(gTimer, dispatch_time(DISPATCH_TIME_NOW, 0), 4 * NSEC_PER_SEC, 1 * NSEC_PER_SEC);
     dispatch_source_set_event_handler(gTimer, ^{
         refreshData();
     });
