@@ -242,7 +242,7 @@ static void trySetupOverlay(void) {
 
     gContainer = [[UIView alloc] initWithFrame:CGRectZero];
     gContainer.backgroundColor = [UIColor clearColor];
-    gContainer.userInteractionEnabled = YES; gContainer.alpha = 0.92;
+    gContainer.userInteractionEnabled = YES; gContainer.alpha = 0.92; gContainer.alpha = 0.92;
 
     Class backdropCls = NSClassFromString(@"CABackdropLayer");
     Class filterCls = NSClassFromString(@"CAFilter");
