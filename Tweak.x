@@ -269,7 +269,7 @@ static void trySetupOverlay(void) {
         [saturate setValue:@(0.0) forKey:@"inputAmount"];
 
         id bright = [filterCls filterWithName:@"colorBrightness"];
-        [bright setValue:@(0.08) forKey:@"inputAmount"];
+        [bright setValue:@(-0.08) forKey:@"inputAmount"];
 
         id c1 = [filterCls filterWithName:@"colorContrast"];
         [c1 setValue:@(4.0) forKey:@"inputAmount"];
