@@ -244,7 +244,6 @@ static void trySetupOverlay(void) {
     gContainer.backgroundColor = [UIColor clearColor];
     gContainer.userInteractionEnabled = YES;
 
-    // TrollSpeed-style hardware GPU backdrop color inversion
     Class backdropCls = NSClassFromString(@"CABackdropLayer");
     Class filterCls = NSClassFromString(@"CAFilter");
 
@@ -269,12 +268,18 @@ static void trySetupOverlay(void) {
         id saturate = [filterCls filterWithName:@"colorSaturate"];
         [saturate setValue:@(0.0) forKey:@"inputAmount"];
 
+        id bright = [filterCls filterWithName:@"colorBrightness"];
+        [bright setValue:@(0.08) forKey:@"inputAmount"];
+
+        id c1 = [filterCls filterWithName:@"colorContrast"];
+        [c1 setValue:@(4.0) forKey:@"inputAmount"];
+
+        id c2 = [filterCls filterWithName:@"colorContrast"];
+        [c2 setValue:@(4.0) forKey:@"inputAmount"];
+
         id invert = [filterCls filterWithName:@"colorInvert"];
 
-        id contrast = [filterCls filterWithName:@"colorContrast"];
-        [contrast setValue:@(15.0) forKey:@"inputAmount"];
-
-        gBackdrop.filters = @[blur, saturate, invert, contrast];
+        gBackdrop.filters = @[blur, saturate, bright, c1, c2, invert];
         gTextLayer.foregroundColor = [UIColor blackColor].CGColor;
         gBackdrop.mask = gTextLayer;
         [gContainer.layer addSublayer:gBackdrop];
