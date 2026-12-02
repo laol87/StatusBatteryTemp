@@ -12,7 +12,7 @@ typedef int kern_return_t;
 
 extern CFMutableDictionaryRef IOServiceMatching(const char *name);
 extern io_service_t IOServiceGetMatchingService(mach_port_t mainPort, CFDictionaryRef matching);
-extern kern_return_t IORegistryEntryCreateCFProperties(io_registry_entry_t entry, CFMutableDictionaryRef *properties, CFAllocatorRef allocator, IOOptionBits options);
+extern CFTypeRef IORegistryEntryCreateCFProperty(io_registry_entry_t entry, CFStringRef key, CFAllocatorRef allocator, IOOptionBits options);
 extern kern_return_t IOObjectRelease(io_object_t object);
 
 @interface CABackdropLayer : CALayer
@@ -61,21 +61,26 @@ static void readBatteryMetrics(double *outTempC, int *outCurrentMA) {
     io_service_t service = IOServiceGetMatchingService(0, matching);
     if (!service) return;
 
-    CFMutableDictionaryRef props = NULL;
-    kern_return_t kr = IORegistryEntryCreateCFProperties(service, &props, kCFAllocatorDefault, 0);
-    IOObjectRelease(service);
-
-    if (kr == 0 && props) {
-        NSDictionary *dict = (__bridge_transfer NSDictionary *)props;
-        NSNumber *tempNum = dict[@"Temperature"];
-        if (tempNum) {
-            *outTempC = [tempNum doubleValue] / 100.0;
-        }
-        NSNumber *ampNum = dict[@"InstantAmperage"] ?: dict[@"Amperage"];
-        if (ampNum) {
-            *outCurrentMA = (int32_t)[ampNum intValue];
+    CFTypeRef tempRef = IORegistryEntryCreateCFProperty(service, CFSTR("Temperature"), kCFAllocatorDefault, 0);
+    if (tempRef) {
+        id tempObj = (__bridge_transfer id)tempRef;
+        if ([tempObj isKindOfClass:[NSNumber class]]) {
+            *outTempC = [(NSNumber *)tempObj doubleValue] / 100.0;
         }
     }
+
+    CFTypeRef ampRef = IORegistryEntryCreateCFProperty(service, CFSTR("InstantAmperage"), kCFAllocatorDefault, 0);
+    if (!ampRef) {
+        ampRef = IORegistryEntryCreateCFProperty(service, CFSTR("Amperage"), kCFAllocatorDefault, 0);
+    }
+    if (ampRef) {
+        id ampObj = (__bridge_transfer id)ampRef;
+        if ([ampObj isKindOfClass:[NSNumber class]]) {
+            *outCurrentMA = (int32_t)[(NSNumber *)ampObj intValue];
+        }
+    }
+
+    IOObjectRelease(service);
 }
 
 static UIWindowScene *activeWindowScene(void) {
@@ -242,7 +247,8 @@ static void trySetupOverlay(void) {
 
     gContainer = [[UIView alloc] initWithFrame:CGRectZero];
     gContainer.backgroundColor = [UIColor clearColor];
-    gContainer.userInteractionEnabled = YES; gContainer.alpha = 0.92; gContainer.alpha = 0.92;
+    gContainer.userInteractionEnabled = YES;
+    gContainer.alpha = 0.92;
 
     Class backdropCls = NSClassFromString(@"CABackdropLayer");
     Class filterCls = NSClassFromString(@"CAFilter");
@@ -259,11 +265,7 @@ static void trySetupOverlay(void) {
 
     if (backdropCls && filterCls) {
         gBackdrop = [backdropCls layer];
-        gBackdrop.scale = 1.0;
-
-        id blur = [filterCls filterWithName:@"gaussianBlur"];
-        [blur setValue:@(4.0) forKey:@"inputRadius"];
-        [blur setValue:@YES forKey:@"inputNormalizeEdges"];
+        gBackdrop.scale = 0.1;
 
         id saturate = [filterCls filterWithName:@"colorSaturate"];
         [saturate setValue:@(0.0) forKey:@"inputAmount"];
@@ -279,7 +281,7 @@ static void trySetupOverlay(void) {
 
         id invert = [filterCls filterWithName:@"colorInvert"];
 
-        gBackdrop.filters = @[blur, saturate, bright, c1, c2, invert];
+        gBackdrop.filters = @[saturate, bright, c1, c2, invert];
         gTextLayer.foregroundColor = [UIColor blackColor].CGColor;
         gBackdrop.mask = gTextLayer;
         [gContainer.layer addSublayer:gBackdrop];
