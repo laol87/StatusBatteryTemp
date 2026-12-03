@@ -248,7 +248,7 @@ static void trySetupOverlay(void) {
     gContainer = [[UIView alloc] initWithFrame:CGRectZero];
     gContainer.backgroundColor = [UIColor clearColor];
     gContainer.userInteractionEnabled = YES;
-    gContainer.alpha = 0.92;
+    gContainer.alpha = 0.85;
 
     Class backdropCls = NSClassFromString(@"CABackdropLayer");
     Class filterCls = NSClassFromString(@"CAFilter");
@@ -334,7 +334,7 @@ static void trySetupOverlay(void) {
 
     dispatch_queue_t q = dispatch_get_global_queue(QOS_CLASS_UTILITY, 0);
     gTimer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, q);
-    dispatch_source_set_timer(gTimer, dispatch_time(DISPATCH_TIME_NOW, 0), 4 * NSEC_PER_SEC, 1 * NSEC_PER_SEC);
+    dispatch_source_set_timer(gTimer, dispatch_time(DISPATCH_TIME_NOW, 0), 1 * NSEC_PER_SEC, (uint64_t)(0.2 * NSEC_PER_SEC));
     dispatch_source_set_event_handler(gTimer, ^{
         refreshData();
     });
